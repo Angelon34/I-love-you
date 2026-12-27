@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>heart.PROTOCOL_v2.0</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    background-color: #030303;
+    color: #ffffff;
+    font-family: 'Courier New', Courier, monospace;
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+
+  /* Экран 1: Терминал */
+  #terminal-screen {
+    width: 100%;
+    max-width: 460px;
+    padding: 24px;
+    cursor: pointer;
+    transition: opacity 0.45s ease;
+  }
+
+  .line {
+    font-size: 15px;
+    line-height: 1.65;
+    margin-bottom: 8px;
+    min-height: 24px;
+  }
+
+  .sys-tag { color: #d83b5c; font-weight: bold; }
+  .sys-text { color: #e87a90; }
+  .status-tag { color: #e6e6e6; font-weight: bold; }
+  .status-ready { color: #2ecc71; font-weight: bold; }
+
+  #prompt-line {
+    margin-top: 24px;
+    font-size: 16px;
+    color: #f0f0f0;
+    opacity: 0;
+    transition: opacity 0.4s ease;
+  }
+
+  #secret-btn {
+    margin-top: 20px;
+    width: 100%;
+    background-color: #b00b31;
+    border: 1px solid #d9264e;
+    color: #ffffff;
+    padding: 15px 18px;
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.4s ease, background-color 0.2s;
+  }
+
+  #secret-btn:hover, #secret-btn:active {
+    background-color: #cf133e;
+  }
+
+  #hint-text {
+    margin-top: 16px;
+    font-size: 13px;
+    color: #777777;
+    opacity: 0;
+    transition: opacity 0.4s ease;
+  }
+
+  /* Экран 2: Сердце */
+  #heart-canvas {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: none;
+  }
+</style>
+</head>
+<body>
+
+  <div id="terminal-screen">
+    <div class="line" id="line1"></div>
+    <div class="line" id="line2"></div>
+    <div id="prompt-line">&gt; Секретное сообщение для тебя, открой его</div>
+    <button id="secret-btn" type="button">
+      <span>🔒</span>
+      <span>СЕКРЕТНОЕ СООБЩЕНИЕ</span>
+    </button>
+    <div id="hint-text">(или просто нажми в любом месте)</div>
+  </div>
+
+  <canvas id="heart-canvas"></canvas>
+
+<script>
+  const phrases = [
+    "Я тебя люблю", "I love you", "Te amo", "Ich liebe dich",
+    "Je t'aime", "Seni seviyorum", "사랑해", "愛してる",
+    "我爱你", "Ti amo", "Eu te amo", "Σ' αγαπώ",
+    "Kocham cię", "Ik hou van jou", "Anh yêu em", "Aku cinta kamu",
+    "Jag älskar dig", "ฉันรักเธอ", "Я тебе кохаю", "मैं तुमसे प्यार करता हूँ"
+  ];
+
+  const terminalScreen = document.getElementById('terminal-screen');
+  const line1 = document.getElementById('line1');
+  const line2 = document.getElementById('line2');
+  const promptLine = document.getElementById('prompt-line');
+  const secretBtn = document.getElementById('secret-btn');
+  const hintText = document.getElementById('hint-text');
+  const canvas = document.getElementById('heart-canvas');
+  const ctx = canvas.getContext('2d');
+
+  let started = false;
+
+  // Анимация терминала
+  function typeSequence() {
+    const part1Tag = "[system] ";
+    const part1Body = "Initializing heart.PROTOCOL_v2.0 ...";
+    let idx = 0;
+
+    const timer1 = setInterval(() => {
+      idx++;
+      if (idx <= part1Tag.length) {
+        line1.innerHTML = `<span class="sys-tag">${part1Tag.slice(0, idx)}</span>`;
+      } else {
+        const bodySlice = part1Body.slice(0, idx - part1Tag.length);
+        line1.innerHTML = `<span class="sys-tag">${part1Tag}</span><span class="sys-text">${bodySlice}</span>`;
+      }
+      if (idx >= part1Tag.length + part1Body.length) {
+        clearInterval(timer1);
+        setTimeout(typeStatus, 200);
+      }
+    }, 30);
+  }
+
+  function typeStatus() {
+    line2.innerHTML = `<span class="status-tag">[status] </span>`;
+    setTimeout(() => {
+      line2.innerHTML = `<span class="status-tag">[status] </span><span class="status-ready">READY</span>`;
+      setTimeout(() => {
+        promptLine.style.opacity = "1";
+        setTimeout(() => {
+          secretBtn.style.opacity = "1";
+          hintText.style.opacity = "1";
+        }, 250);
+      }, 250);
+    }, 350);
+  }
+
+  function openSecret() {
+    if (started) return;
+    started = true;
+    terminalScreen.style.opacity = "0";
+    setTimeout(() => {
+      terminalScreen.style.display = "none";
+      canvas.style.display = "block";
+      buildHeartLayout();
+      cycleStart = performance.now();
+      requestAnimationFrame(render);
+    }, 450);
+  }
+
+  terminalScreen.addEventListener('click', openSecret);
+  secretBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openSecret();
+  });
+
+  // Точное построение сердца из горизонтальных фраз (как в видео)
+  let width, height;
+  let wordItems = [];
+  let cycleStart = 0;
+
+  // Проверка попадания точки в контур сердца (x, y в диапазоне примерно [-1.25, 1.25])
+  function isInsideHeart(nx, ny) {
+    // Инвертируем Y для стандартной формулы (x^2 + y^2 - 1)^3 - x^2 * y^3 <= 0
+    const y = -ny;
+    const x = nx;
+    const a = x * x + y * y - 1;
+    return (a * a * a - x * x * y * y * y) <= 0;
+  }
+
+  function buildHeartLayout() {
+    width = canvas.width = window.innerWidth;
+    height = canvas.height = window.innerHeight;
+    wordItems = [];
+
+    // Размер области сердца под экран
+    const heartRadiusX = Math.min(width * 0.45, height * 0.36);
+    const heartRadiusY = heartRadiusX * 0.92;
+    const centerX = width / 2;
+    const centerY = height / 2 - heartRadiusY * 0.08;
+
+    const baseFontSize = Math.max(9, Math.min(13, Math.round(heartRadiusX / 15)));
+    const rowHeight = baseFontSize * 1.68;
+
+    const startY = centerY - heartRadiusY * 1.22;
+    const endY = centerY + heartRadiusY * 1.05;
+
+    let phraseIndex = 0;
+    let totalCount = 0;
+
+    // Сначала собираем все слова по строкам сверху вниз
+    const rows = [];
+    for (let y = startY; y <= endY; y += rowHeight) {
+      const ny = (y - centerY) / heartRadiusY;
+      const rowWords = [];
+      let x = centerX - heartRadiusX * 1.25;
+      const maxX = centerX + heartRadiusX * 1.25;
+
+      while (x < maxX) {
+        const text = phrases[phraseIndex % phrases.length];
+        phraseIndex++;
+
+        const isPink = (phraseIndex % 4 === 1);
+        const fontSize = isPink ? baseFontSize + 1 : baseFontSize;
+        ctx.font = `${isPink ? '600' : '400'} ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+        const textWidth = ctx.measureText(text).width;
+
+        const wordCenterX = x + textWidth / 2;
+        const nx = (wordCenterX - centerX) / heartRadiusX;
+
+        // Проверяем центр и края слова, чтобы контур был чётким
+        const nxLeft = (x + textWidth * 0.2 - centerX) / heartRadiusX;
+        const nxRight = (x + textWidth * 0.8 - centerX) / heartRadiusX;
+
+        if (isInsideHeart(nx, ny) && isInsideHeart(nxLeft, ny) && isInsideHeart(nxRight, ny)) {
+          rowWords.push({
+            x: wordCenterX,
+            y: y,
+            text: text,
+            color: isPink ? '#e85d75' : '#f2f2f2',
+            fontSize: fontSize,
+            weight: isPink ? '600' : '400',
+            isRightHalf: wordCenterX >= centerX
+          });
+          x += textWidth + baseFontSize * 0.85;
+        } else {
+          x += baseFontSize * 0.55;
+        }
+      }
+
+      if (rowWords.length > 0) {
+        rows.push(rowWords);
+      }
+    }
+
+    // Задаём порядок появления, как в видео:
+    // 1. Правая половина сверху вниз
+    // 2. Нижняя часть и левая половина снизу вверх
+    // 3. Внутреннее заполнение
+    const ordered = [];
+    const rightSide = [];
+    const leftSide = [];
+
+    rows.forEach((row) => {
+      row.forEach((w) => {
+        if (w.isRightHalf) {
+          rightSide.push(w);
+        } else {
+          leftSide.push(w);
+        }
+      });
+    });
+
+    // Правая половина идёт сверху вниз
+    rightSide.forEach(w => ordered.push(w));
+    // Левая половина идёт снизу вверх, замыкая контур к левой верхней дуге
+    leftSide.reverse().forEach(w => ordered.push(w));
+
+    totalCount = ordered.length;
+    const appearDuration = 7500; // Длительность сборки сердца (мс)
+
+    ordered.forEach((w, idx) => {
+      w.delay = (idx / Math.max(1, totalCount)) * appearDuration;
+      wordItems.push(w);
+    });
+  }
+
+  window.addEventListener('resize', () => {
+    if (started) buildHeartLayout();
+  });
+
+  function render(now) {
+    // Полный цикл: 8.5 сек сборка + 5.5 сек показ + 1.2 сек затухание + 0.4 сек пауза
+    const totalCycle = 15600;
+    const elapsed = (now - cycleStart) % totalCycle;
+
+    ctx.clearRect(0, 0, width, height);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // Общая прозрачность в конце цикла (плавное затухание в темноту как на 0:21)
+    let globalFade = 1;
+    if (elapsed > 14000 && elapsed <= 15200) {
+      globalFade = 1 - (elapsed - 14000) / 1200;
+    } else if (elapsed > 15200) {
+      globalFade = 0;
+    }
+
+    // Лёгкое дыхание текста после сборки
+    const pulse = elapsed > 7500 ? 1 + 0.015 * Math.sin((elapsed - 7500) * 0.004) : 1;
+    const cx = width / 2;
+    const cy = height / 2;
+
+    for (let i = 0; i < wordItems.length; i++) {
+      const w = wordItems[i];
+      const localTime = elapsed - w.delay;
+      if (localTime <= 0 || globalFade <= 0) continue;
+
+      const itemAlpha = Math.min(1, localTime / 450) * globalFade;
+      const drawX = cx + (w.x - cx) * pulse;
+      const drawY = cy + (w.y - cy) * pulse;
+
+      ctx.globalAlpha = itemAlpha;
+      ctx.fillStyle = w.color;
+      ctx.font = `${w.weight} ${w.fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+      ctx.fillText(w.text, drawX, drawY);
+    }
+
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(render);
+  }
+
+  typeSequence();
+</script>
+</body>
+</html>
