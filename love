@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>I love you, моя Катюша</title>
+<style>
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+  body {
+    background-color: #000000;
+    overflow: hidden;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    width: 100vw;
+  }
+  canvas {
+    display: block;
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+let W, H, cx, cy, scale;
+
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  cx = W / 2;
+  cy = H * 0.45;
+  scale = Math.min(W, H) / 38;
+}
+window.addEventListener('resize', resize);
+resize();
+
+function getHeartPoint(t, s = scale) {
+  const x = 16 * Math.pow(Math.sin(t), 3);
+  const y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+  return {
+    x: cx + x * s,
+    y: cy + y * s
+  };
+}
+
+function isInsideHeart(px, py) {
+  const x = (px - cx) / (scale * 16);
+  const y = -(py - cy - scale * 2.2) / (scale * 14.5);
+  const a = x * x + y * y - 1;
+  return (a * a * a - x * x * y * y * y) <= 0;
+}
+
+const PHRASES = ["I love you", "моя Катюша", "love you", "Катюша"];
+let startTime = null;
+
+let trailWords = [];
+let fillWords = [];
+let dissolveParticles = [];
+let dissolveInitialized = false;
+
+function initFillWords() {
+  fillWords = [];
+  const stepY = Math.max(7, scale * 0.48);
+  const minY = cy - scale * 14;
+  const maxY = cy + scale * 18;
+  const minX = cx - scale * 17;
+  const maxX = cx + scale * 17;
+
+  for (let y = minY; y <= maxY; y += stepY) {
+    let x = minX + (Math.random() * 15);
+    while (x <= maxX) {
+      if (isInsideHeart(x, y)) {
+        const word = PHRASES[Math.floor(Math.random() * PHRASES.length)];
+        const distFromCenter = Math.hypot((x - cx) / 1.1, y - cy);
+        fillWords.push({
+          x,
+          y,
+          text: word,
+          alpha: 0,
+          targetAlpha: 0.45 + Math.random() * 0.55,
+          delay: Math.max(0, (scale * 16 - distFromCenter) * 0.008) + Math.random() * 0.8,
+          flickerSpeed: 2 + Math.random() * 4,
+          flickerOffset: Math.random() * Math.PI * 2
+        });
+        x += word.length * (scale * 0.34) + 3;
+      } else {
+        x += 5;
+      }
+    }
+  }
+}
+
+function resetAnimation() {
+  trailWords = [];
+  dissolveParticles = [];
+  dissolveInitialized = false;
+  initFillWords();
+}
+
+resetAnimation();
+
+function drawGlowOrb(x, y, radius, alpha = 1) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  
+  const grad = ctx.createRadialGradient(x, y, 0, x, y, radius * 3.5);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  grad.addColorStop(0.2, 'rgba(180, 140, 255, 0.9)');
+  grad.addColorStop(0.5, 'rgba(105, 65, 255, 0.4)');
+  grad.addColorStop(1, 'rgba(70, 30, 220, 0)');
+
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(x, y, radius * 3.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(x, y, radius * 0.45, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+let lastTrailT = 0;
+
+function animate(timestamp) {
+  if (!startTime) startTime = timestamp;
+  const elapsed = (timestamp - startTime) / 1000;
+
+  const cycleDuration = 16.5;
+  const t = elapsed % cycleDuration;
+
+  if (t < 0.05 && dissolveInitialized) {
+    resetAnimation();
+    lastTrailT = 0;
+  }
+
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+  ctx.fillRect(0, 0, W, H);
+
+  const topNotch = getHeartPoint(0);
+
+  // ==========================================
+  // ФАЗА 1 (0.0с - 1.6с): Подлет искры снизу вверх
+  // ==========================================
+  if (t < 1.6) {
+    const p = t / 1.6;
+    const ease = 1 - Math.pow(1 - p, 3);
+    const startY = cy + scale * 13;
+    const curY = startY + (topNotch.y - startY) * ease;
+
+    const tailGrad = ctx.createLinearGradient(topNotch.x, curY, topNotch.x, curY + scale * 5 * (1 - p * 0.6));
+    tailGrad.addColorStop(0, 'rgba(190, 160, 255, 0.9)');
+    tailGrad.addColorStop(1, 'rgba(90, 50, 255, 0)');
+    ctx.strokeStyle = tailGrad;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(topNotch.x, curY);
+    ctx.lineTo(topNotch.x, curY + scale * 5 * (1 - p * 0.6));
+    ctx.stroke();
+
+    drawGlowOrb(topNotch.x, curY, scale * 0.65);
+  }
+
+  // ==========================================
+  // ФАЗА 2 (1.6с - 6.0с): Рисование контура двумя лучами
+  // ==========================================
+  if (t >= 1.6 && t < 13.2) {
+    const drawDuration = 4.4;
+    const drawProgress = Math.min(1, (t - 1.6) / drawDuration);
+    const currentAngle = drawProgress * Math.PI;
+
+    if (drawProgress < 1 && currentAngle > lastTrailT) {
+      const step = 0.035;
+      for (let a = lastTrailT; a <= currentAngle; a += step) {
+        [-1, 1].forEach(dir => {
+          const pt = getHeartPoint(a * dir);
+          for (let i = 0; i < 3; i++) {
+            const trailText = Math.random() > 0.35 ? "I love you" : "моя Катюша";
+            trailWords.push({
+              x: pt.x + (Math.random() - 0.5) * scale * 1.4,
+              y: pt.y + (Math.random() - 0.5) * scale * 1.4,
+              text: trailText,
+              alpha: 0.7 + Math.random() * 0.3
+            });
+          }
+        });
+      }
+      lastTrailT = currentAngle;
+    }
+
+    const fontSize = Math.max(7, Math.floor(scale * 0.52));
+    ctx.font = `${fontSize}px monospace`;
+    ctx.textAlign = 'center';
+
+    for (let i = 0; i < trailWords.length; i++) {
+      const w = trailWords[i];
+      const flicker = 0.75 + 0.25 * Math.sin(elapsed * 5 + i);
+      ctx.fillStyle = `rgba(148, 118, 255, ${w.alpha * flicker})`;
+      ctx.fillText(w.text, w.x, w.y);
+    }
+
+    if (drawProgress < 1) {
+      const leftHead = getHeartPoint(-currentAngle);
+      const rightHead = getHeartPoint(currentAngle);
+      drawGlowOrb(leftHead.x, leftHead.y, scale * 0.65);
+      drawGlowOrb(rightHead.x, rightHead.y, scale * 0.65);
+    } else if (t < 6.4) {
+      const bottomTip = getHeartPoint(Math.PI);
+      const fade = 1 - (t - 6.0) / 0.4;
+      drawGlowOrb(bottomTip.x, bottomTip.y, scale * 0.85, Math.max(0, fade));
+    }
+  }
+
+  // ==========================================
+  // ФАЗА 3 (5.8с - 13.2с): Заполнение сердца текстом
+  // ==========================================
+  if (t >= 5.8 && t < 13.2) {
+    const fillElapsed = t - 5.8;
+    const fontSize = Math.max(6, Math.floor(scale * 0.46));
+    ctx.font = `${fontSize}px monospace`;
+    ctx.textAlign = 'left';
+
+    for (let i = 0; i < fillWords.length; i++) {
+      const fw = fillWords[i];
+      if (fillElapsed > fw.delay) {
+        fw.alpha = Math.min(fw.targetAlpha, fw.alpha + 0.03);
+        const flicker = 0.8 + 0.2 * Math.sin(elapsed * fw.flickerSpeed + fw.flickerOffset);
+        ctx.fillStyle = `rgba(140, 112, 255, ${fw.alpha * flicker})`;
+        ctx.fillText(fw.text, fw.x, fw.y);
+      }
+    }
+  }
+
+  // ==========================================
+  // ФАЗА 4 (8.8с - 13.2с): Надписи "I love you" и "моя Катюша" в центре
+  // ==========================================
+  if (t >= 8.8 && t < 13.2) {
+    const textTime = t - 8.8;
+    const line1 = "I love you";
+    const line2 = "моя Катюша";
+
+    // Первая строка печатается с 8.8с
+    const chars1 = Math.min(line1.length, Math.floor(textTime * 12) + 1);
+    const currentStr1 = line1.substring(0, chars1);
+    const alpha1 = Math.min(1, textTime * 2.5);
+
+    ctx.save();
+    const mainFontSize = Math.max(20, Math.floor(scale * 2.15));
+    ctx.font = `400 ${mainFontSize}px Georgia, "Times New Roman", serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.shadowColor = 'rgba(190, 170, 255, 0.95)';
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = `rgba(255, 255, 255, ${alpha1})`;
+    ctx.fillText(currentStr1, cx, cy - scale * 0.5);
+
+    // Вторая строка ("моя Катюша") начинает печататься через 0.9 сек после первой
+    if (textTime > 0.9) {
+      const textTime2 = textTime - 0.9;
+      const chars2 = Math.min(line2.length, Math.floor(textTime2 * 12) + 1);
+      const currentStr2 = line2.substring(0, chars2);
+      const alpha2 = Math.min(1, textTime2 * 2.5);
+
+      const subFontSize = Math.max(17, Math.floor(scale * 1.85));
+      ctx.font = `italic 400 ${subFontSize}px Georgia, "Times New Roman", serif`;
+      ctx.fillStyle = `rgba(255, 255, 255, ${alpha2})`;
+      ctx.fillText(currentStr2, cx, cy + scale * 2.1);
+    }
+
+    ctx.restore();
+  }
+
+  // ==========================================
+  // ФАЗА 5 (13.2с - 16.0с): Растворение и улет частиц вверх
+  // ==========================================
+  if (t >= 13.2) {
+    if (!dissolveInitialized) {
+      dissolveInitialized = true;
+      const all = [...trailWords, ...fillWords];
+      for (let i = 0; i < all.length; i += 2) {
+        const item = all[i];
+        dissolveParticles.push({
+          x: item.x,
+          y: item.y,
+          text: item.text,
+          vx: (Math.random() - 0.5) * 1.2,
+          vy: -(0.8 + Math.random() * 2.8),
+          alpha: 0.9,
+          decay: 0.008 + Math.random() * 0.015
+        });
+      }
+    }
+
+    const fontSize = Math.max(6, Math.floor(scale * 0.46));
+    ctx.font = `${fontSize}px monospace`;
+    ctx.textAlign = 'center';
+
+    for (let i = 0; i < dissolveParticles.length; i++) {
+      const p = dissolveParticles[i];
+      if (p.alpha > 0) {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy *= 1.015;
+        p.alpha -= p.decay;
+
+        if (p.alpha > 0) {
+          ctx.fillStyle = `rgba(145, 115, 255, ${p.alpha})`;
+          ctx.fillText(p.text, p.x, p.y);
+        }
+      }
+    }
+  }
+
+  requestAnimationFrame(animate);
+}
+
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
